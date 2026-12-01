@@ -118,8 +118,7 @@ onMounted(() async {
 });
 ```
 
-I kapitel 8 lär du dig `useAsyncData`, som gör det här enklare och dessutom tar
-hand om fel.
+I kapitel 8 gör du samma sak när du hämtar inlägg från PocketBase.
 
 ## När använder jag vad?
 

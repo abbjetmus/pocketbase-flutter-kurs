@@ -167,38 +167,16 @@ String errorMessage(ClientException e) {
 | `403` | API-regeln säger nej |
 | `404` | Det du frågade efter finns inte |
 
-## useAsyncData: laddar, fel eller data
+## Visa inläggen med onMounted
 
-`fetchPosts()` ger en `Future`, alltså ett svar som kommer senare. Medan vi
-väntar ska användaren se att något händer. Och går det fel ska hen få veta det.
+Nu ska inläggen synas i appen. Vi gör som i kapitel 6, "Async i onMounted":
 
-| Läge | Visa |
-|------|------|
-| **Laddar** | En snurra, `CircularProgressIndicator` |
-| **Fel** | Ett felmeddelande och en knapp **Försök igen** |
-| **Data** | Listan med inlägg |
+1. Listan `posts` börjar **tom**.
+2. När skärmen visas hämtar `onMounted` inläggen från PocketBase.
+3. När svaret kommer sätter vi `posts.value` till den nya listan. Då körs
+   builder-funktionen igen, och inläggen syns.
 
-`useAsyncData` håller koll på läget åt dig. Du får tillbaka två saker: ett
-**`AsyncValue`** med läget, och en funktion `refresh` som hämtar igen.
-
-```dart
-final (status, refresh) = useAsyncData<List<Post>, void>((_) => fetchPosts());
-```
-
-`<List<Post>, void>` betyder att du får tillbaka en `List<Post>`. Vad `void`
-betyder tar vi i kapitel 10.
-
-Ett `AsyncValue` är alltid i ett av fyra lägen:
-
-| Läge | Betyder |
-|------|---------|
-| `AsyncIdle` | Har inte börjat än |
-| `AsyncLoading` | Väntar på svar |
-| `AsyncData` | Klart. Datan finns i `value` |
-| `AsyncError` | Något gick fel. Felet finns i `errorValue` |
-
-Du väljer vad som ska visas med en `switch`. Byt ut innehållet i
-`lib/screens/feed_screen.dart`:
+Byt ut innehållet i `lib/screens/feed_screen.dart`:
 
 ```dart
 // lib/screens/feed_screen.dart
@@ -215,69 +193,141 @@ class FeedScreen extends CompositionWidget {
 
   @override
   Widget Function(BuildContext) setup() {
-    final (status, refresh) = useAsyncData<List<Post>, void>((_) => fetchPosts());
+    final posts = ref(<Post>[]); // tom lista tills inläggen kommer
+
+    onMounted(() async {
+      posts.value = await fetchPosts(); // ny lista, skärmen uppdateras
+    });
 
     return (context) => Scaffold(
           appBar: AppBar(title: const Text('Kvittra')),
-          body: switch (status.value) {
-            // Läge 1: laddar
-            AsyncIdle() || AsyncLoading() =>
-              const Center(child: CircularProgressIndicator()),
-
-            // Läge 2: fel
-            AsyncError(:final errorValue) => Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('$errorValue'),
-                    const SizedBox(height: 12),
-                    FilledButton(onPressed: refresh, child: const Text('Försök igen')),
-                  ],
-                ),
-              ),
-
-            // Läge 3: data
-            AsyncData(:final value) => ListView.builder(
-                padding: const EdgeInsets.all(8),
-                itemCount: value.length,
-                itemBuilder: (context, index) {
-                  final post = value[index];
-                  return PostCard(
-                    key: ValueKey(post.id),
-                    post: post,
-                    onTap: () => context.push('/posts/${post.id}'),
-                  );
-                },
-              ),
-          },
+          body: ListView.builder(
+            padding: const EdgeInsets.all(8),
+            itemCount: posts.value.length,
+            itemBuilder: (context, index) {
+              final post = posts.value[index];
+              return PostCard(
+                key: ValueKey(post.id),
+                post: post,
+                onTap: () => context.push('/posts/${post.id}'),
+              );
+            },
+          ),
         );
   }
 }
 ```
 
-- `AsyncData(:final value)` betyder: "om det är `AsyncData`, ge mig `value`".
-  Glömmer du ett läge varnar Dart.
-- `mainAxisSize: MainAxisSize.min` gör att `Column` bara blir så hög som sitt
-  innehåll, så att den hamnar mitt på skärmen.
-- `refresh` hämtar igen och visar snurran under tiden.
+Jämfört med kapitel 7 har bara början ändrats:
 
-Gör en hot restart. Först syns snurran en kort stund, sedan inläggen från din
-PocketBase, med det nyaste först.
+| Kapitel 7 | Kapitel 8 |
+|-----------|-----------|
+| `final posts = ref(samplePosts);` | `final posts = ref(<Post>[]);` |
+| – | `onMounted(() async { posts.value = await fetchPosts(); });` |
+
+`<Post>[]` är en tom lista som ska innehålla `Post`. Utan `<Post>` vet Dart inte
+vad listan ska innehålla.
+
+Så här går det till när skärmen öppnas:
+
+| När | `posts.value` | Skärmen visar |
+|-----|---------------|---------------|
+| Skärmen visas | `[]` | En tom lista |
+| `onMounted` väntar på PocketBase | `[]` | En tom lista |
+| Svaret kommer och `posts.value` får en ny lista | Sex inlägg | Sex inlägg |
+
+Gör en hot restart. Inläggen från din PocketBase syns, med det nyaste först.
+
+💡 Det är samma regel som i kapitel 5: skärmen uppdateras när du sätter ett
+**nytt** värde med `=`. Därför fungerar `posts.value = await fetchPosts();`.
 
 💡 Står det `@?` i stället för ett användarnamn? Då kom `expand` inte med.
 Kontrollera att View-regeln för `users` är upplåst och tom.
 
-### useFuture: hämta en gång
+## Visa att det laddar, och när något går fel
 
-Behöver du aldrig hämta igen är `useFuture` ännu enklare. Den ger bara ett
-`AsyncValue`:
+Just nu ser användaren en tom skärm medan appen väntar. Och är PocketBase
+avstängd händer ingenting alls. Vi lägger till två `ref` till:
+
+| `ref` | Betyder |
+|-------|---------|
+| `loading` | `true` medan vi väntar på svar |
+| `error` | Felmeddelandet, eller `null` om allt gick bra |
+
+Hämtningen flyttar vi till en egen funktion, `load`. Då kan knappen
+**Försök igen** anropa samma funktion.
 
 ```dart
-final post = useFuture(() => fetchPost('abc123'));
+  @override
+  Widget Function(BuildContext) setup() {
+    final posts = ref(<Post>[]);
+    final loading = ref(true);
+    final error = ref<String?>(null);
+
+    Future<void> load() async {
+      loading.value = true;
+      error.value = null;
+      try {
+        posts.value = await fetchPosts();
+      } catch (e) {
+        error.value = '$e'; // gör om felet till text
+      }
+      loading.value = false;
+    }
+
+    onMounted(load); // kör load när skärmen visas
+
+    return (context) {
+      final message = error.value;
+      Widget body;
+
+      if (loading.value) {
+        body = const Center(child: CircularProgressIndicator());
+      } else if (message != null) {
+        body = Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(message),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: load, child: const Text('Försök igen')),
+            ],
+          ),
+        );
+      } else {
+        body = ListView.builder(
+          padding: const EdgeInsets.all(8),
+          itemCount: posts.value.length,
+          itemBuilder: (context, index) {
+            final post = posts.value[index];
+            return PostCard(
+              key: ValueKey(post.id),
+              post: post,
+              onTap: () => context.push('/posts/${post.id}'),
+            );
+          },
+        );
+      }
+
+      return Scaffold(
+        appBar: AppBar(title: const Text('Kvittra')),
+        body: body,
+      );
+    };
+  }
 ```
 
-Du visar det med samma `switch`. `post.value.dataOrNull` ger datan, eller `null`
-om den inte har kommit än.
+- `loading` börjar som `true`, så snurran syns direkt.
+- `try` och `catch` fångar felet som `fetchPosts()` kastar. Texten hamnar i
+  `error`.
+- `onMounted(load)` betyder "kör `load` när skärmen visas". Det är samma sak
+  som `onMounted(() { load(); })`.
+- `final message = error.value;` och sedan `if (message != null)`. Efter `if`
+  vet Dart att `message` inte är `null`, precis som i kapitel 2.
+- Builder-funktionen har `{ }` och `return`, eftersom den först väljer vad som
+  ska visas i `body`.
+- **Försök igen** anropar `load` igen. Då visas snurran, och inläggen hämtas på
+  nytt.
 
 ## Vad hände med resten av appen?
 
@@ -296,8 +346,8 @@ om den inte har kommit än.
 | Ta med en relation | `expand: 'author'` |
 | Läsa ett fält | `record.get<String>('title')` |
 | Fånga fel | `on ClientException catch (e)` |
-| Visa laddar, fel och data | `useAsyncData` och en `switch` på `AsyncValue` |
-| Hämta en gång | `useFuture` |
+| Hämta när skärmen visas | `onMounted(() async { posts.value = await fetchPosts(); });` |
+| Visa laddar och fel | Två `ref` till: `loading` och `error` |
 
 ## Övningar
 
@@ -310,9 +360,17 @@ appen. Vilket felmeddelande visas? Starta PocketBase igen och tryck på
 
 **8.3** Skriv en funktion `fetchPost(String id)` i `pocketbase.dart` som hämtar
 ett inlägg med `pb.collection('posts').getOne(id, expand: 'author')`. Ändra
-`PostDetailScreen` så att den visar inlägget med `useFuture`. Ledtråd:
-`useFuture(() => fetchPost(props.raw.postId))`. `.raw` läser värdet en gång,
-utan att bevaka det.
+`PostDetailScreen` så att den hämtar inlägget i `onMounted`. Ledtråd:
+
+```dart
+final post = ref<Post?>(null); // null tills inlägget kommer
+
+onMounted(() async {
+  post.value = await fetchPost(props.value.postId);
+});
+```
+
+Visa en snurra så länge `post.value` är `null`.
 
 **8.4** Visa inläggets kommentarer under inlägget i `PostDetailScreen`, i
 stället för `CommentSection`. Ge `Comment` från övning 2.6 en

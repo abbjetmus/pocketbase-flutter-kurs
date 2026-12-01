@@ -514,7 +514,7 @@ startar dessutom en ny timer.
 |-----------|---------|
 | 1. Starta en timer när sidan visas | `onMounted` |
 | 2. Sluta lyssna när sidan stängs | `onUnmounted` |
-| 3. Hämta inlägg när sidan öppnas | `onMounted` (eller `useAsyncData` i kapitel 8) |
+| 3. Hämta inlägg när sidan öppnas | `onMounted` |
 
 ## Kapitel 7 – Navigation och formulär
 
@@ -676,6 +676,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_compositions/flutter_compositions.dart';
 
 import '../data/pocketbase.dart';
+import '../models/comment.dart';
+import '../models/post.dart';
 import '../widgets/post_card.dart';
 
 class PostDetailScreen extends CompositionWidget {
@@ -686,46 +688,68 @@ class PostDetailScreen extends CompositionWidget {
   @override
   Widget Function(BuildContext) setup() {
     final props = widget();
-    final post = useFuture(() => fetchPost(props.raw.postId));
-    final comments = useFuture(() => fetchComments(props.raw.postId));
+    final post = ref<Post?>(null);      // null tills inlägget kommer
+    final comments = ref(<Comment>[]);  // tom tills kommentarerna kommer
+    final error = ref<String?>(null);
 
-    return (context) => Scaffold(
-          appBar: AppBar(title: const Text('Inlägg')),
-          body: Column(
-            children: [
-              switch (post.value) {
-                AsyncIdle() || AsyncLoading() => const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: CircularProgressIndicator(),
-                  ),
-                AsyncError() => const Text('Kunde inte hämta inlägget'),
-                AsyncData(:final value) => PostCard(post: value),
-              },
-              Expanded(
-                child: switch (comments.value) {
-                  AsyncIdle() || AsyncLoading() =>
-                    const Center(child: CircularProgressIndicator()),
-                  AsyncError() =>
-                    const Center(child: Text('Kunde inte hämta kommentarer')),
-                  AsyncData(:final value) => ListView.builder(
-                      itemCount: value.length,
-                      itemBuilder: (context, index) => ListTile(
-                        leading: const Icon(Icons.chat_bubble_outline),
-                        title: Text('@${value[index].author}'),
-                        subtitle: Text(value[index].body),
-                      ),
-                    ),
-                },
-              ),
-            ],
-          ),
+    onMounted(() async {
+      try {
+        post.value = await fetchPost(props.value.postId);
+        comments.value = await fetchComments(props.value.postId);
+      } catch (e) {
+        error.value = '$e';
+      }
+    });
+
+    return (context) {
+      final p = post.value;
+      final message = error.value;
+
+      if (message != null) {
+        return Scaffold(
+          appBar: AppBar(),
+          body: Center(child: Text(message)),
         );
+      }
+
+      if (p == null) {
+        return Scaffold(
+          appBar: AppBar(),
+          body: const Center(child: CircularProgressIndicator()),
+        );
+      }
+
+      return Scaffold(
+        appBar: AppBar(title: Text(p.title)),
+        body: Column(
+          children: [
+            PostCard(post: p),
+            Expanded(
+              child: ListView(
+                children: [
+                  for (final c in comments.value)
+                    ListTile(
+                      leading: const Icon(Icons.chat_bubble_outline),
+                      title: Text('@${c.author}'),
+                      subtitle: Text(c.body),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    };
   }
 }
 ```
 
+- `final p = post.value;` och sedan `if (p == null)`. Efter `if` vet Dart att
+  `p` är en `Post`.
+- Kommentarerna hämtas efter inlägget, i samma `onMounted`.
+
 Testa med ett id som inte finns, till exempel `#/posts/finnsinte`. PocketBase
-svarar då med `404`, och skärmen visar `Kunde inte hämta inlägget`.
+svarar då med `404`, och skärmen visar `Exception: Något gick fel (404)`.
 
 **8.5** I `lib/data/pocketbase.dart`:
 
@@ -745,6 +769,7 @@ Här gör vi ingen egen klass, utan läser fälten direkt med `get` i skärmen:
 // lib/screens/users_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_compositions/flutter_compositions.dart';
+import 'package:pocketbase/pocketbase.dart';
 
 import '../data/pocketbase.dart';
 
@@ -753,27 +778,26 @@ class UsersScreen extends CompositionWidget {
 
   @override
   Widget Function(BuildContext) setup() {
-    final users = useFuture(fetchUsers);
+    final users = ref(<RecordModel>[]);
+
+    onMounted(() async {
+      users.value = await fetchUsers();
+    });
 
     return (context) => Scaffold(
           appBar: AppBar(title: const Text('Användare')),
-          body: switch (users.value) {
-            AsyncIdle() || AsyncLoading() =>
-              const Center(child: CircularProgressIndicator()),
-            AsyncError(:final errorValue) => Center(child: Text('$errorValue')),
-            AsyncData(:final value) => ListView.builder(
-                itemCount: value.length,
-                itemBuilder: (context, index) {
-                  final user = value[index];
-                  final username = user.get<String>('username', '?');
-                  return ListTile(
-                    leading: CircleAvatar(child: Text(username[0].toUpperCase())),
-                    title: Text(user.get<String>('name')),
-                    subtitle: Text('@$username'),
-                  );
-                },
-              ),
-          },
+          body: ListView.builder(
+            itemCount: users.value.length,
+            itemBuilder: (context, index) {
+              final user = users.value[index];
+              final username = user.get<String>('username', '?');
+              return ListTile(
+                leading: CircleAvatar(child: Text(username[0].toUpperCase())),
+                title: Text(user.get<String>('name')),
+                subtitle: Text('@$username'),
+              );
+            },
+          ),
         );
   }
 }

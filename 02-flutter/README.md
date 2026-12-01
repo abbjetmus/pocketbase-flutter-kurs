@@ -33,7 +33,7 @@ dator. Du behöver inte Android Studio, och du ser dina ändringar direkt. Koden
 - Använda `onMounted` och `onUnmounted`, till exempel för en timer
 - Navigera mellan skärmar och bygga ett formulär med kontroll av det man skriver
 - Hämta, skapa och ta bort data i PocketBase från Flutter
-- Visa laddning, fel och data med `useAsyncData` och `AsyncValue`
+- Hämta data i `onMounted` och visa laddning och fel med vanliga `ref`
 - Bygga en liten app med tre sidor
 
 ## Upplägg
@@ -106,6 +106,6 @@ Vue här och där, men du behöver inte kunna det.
 | Köra kod när widgeten visas och försvinner | `onMounted(() { … });` och `onUnmounted(() { … });` |
 | Läsa props | `final props = widget();` och `props.value.title` |
 | Textfält | `final (controller, text, _) = useTextEditingController();` |
-| Hämta data | `final (status, refresh) = useAsyncData(…);` |
+| Hämta data | `onMounted(() async { posts.value = await fetchPosts(); });` |
 
 Nästa kapitel: [Kom igång](01-kom-igang.md)

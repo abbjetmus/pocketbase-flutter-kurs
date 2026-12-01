@@ -149,7 +149,7 @@ kommer.
 
 | # | Regel | Varför |
 |---|-------|--------|
-| 1 | `setup()` körs **en gång** och får **aldrig** vara `async` | Den måste returnera builder-funktionen direkt. Hämta data med `onMounted` eller `useAsyncData` (kapitel 6 och 8) |
+| 1 | `setup()` körs **en gång** och får **aldrig** vara `async` | Den måste returnera builder-funktionen direkt. Hämta data i `onMounted` (kapitel 6 och 8) |
 | 2 | Läs och skriv alltid med **`.value`**. Skapa `ref` i `setup()`, **aldrig** i builder-funktionen | Builder-funktionen körs många gånger. En `ref` där skulle börja om från början varje gång |
 | 3 | **Ersätt** listor, ändra dem inte | `posts.value.add(x)` märks inte. Skriv `posts.value = [...posts.value, x]` (kapitel 5) |
 | 4 | Anropa `ref`, `onMounted`, `onUnmounted` och `use...` **direkt i `setup()`** | Inte i en `if`, inte i en knapp och inte inuti `onMounted` |
