@@ -114,6 +114,156 @@ void main() {
 }
 ```
 
+## Kapitel 2b – Objektorienterad programmering
+
+**2b.1**
+
+```dart
+class Animal {
+  final String name;
+  final int age;
+
+  Animal(this.name, this.age);
+
+  String describe() {
+    return '$name är $age år';
+  }
+}
+
+void main() {
+  final fido = Animal('Fido', 3);
+  final misse = Animal('Misse', 5);
+  print(fido.describe());  // Fido är 3 år
+  print(misse.describe()); // Misse är 5 år
+}
+```
+
+**2b.2**
+
+```dart
+class Animal {
+  final String name;
+  final int age;
+
+  Animal({required this.name, this.age = 0});
+
+  String describe() {
+    return '$name är $age år';
+  }
+}
+
+void main() {
+  final pluto = Animal(name: 'Pluto');
+  print(pluto.describe()); // Pluto är 0 år
+}
+```
+
+**2b.3**
+
+```dart
+class Animal {
+  final String name;
+  final int age;
+
+  Animal({required this.name, this.age = 0});
+
+  Animal.unknown() : name = 'Okänd', age = 0;
+
+  String describe() {
+    return '$name är $age år';
+  }
+}
+
+void main() {
+  final animal = Animal.unknown();
+  print(animal.describe()); // Okänd är 0 år
+}
+```
+
+Man kan också låta `Animal.unknown()` anropa den vanliga konstruktorn:
+`Animal.unknown() : this(name: 'Okänd');`
+
+**2b.4**
+
+```dart
+class Animal {
+  final String name;
+  final int age;
+
+  Animal(this.name, this.age);
+
+  String sound() {
+    return '...';
+  }
+
+  String describe() {
+    return '$name är $age år';
+  }
+}
+
+class Dog extends Animal {
+  Dog(super.name, super.age);
+
+  @override
+  String sound() {
+    return 'Voff!';
+  }
+}
+
+class Cat extends Animal {
+  Cat(super.name, super.age);
+
+  @override
+  String sound() {
+    return 'Mjau!';
+  }
+}
+
+void main() {
+  final List<Animal> animals = [Dog('Fido', 3), Cat('Misse', 5)];
+
+  for (final animal in animals) {
+    print('${animal.name} säger ${animal.sound()}');
+  }
+  // Fido säger Voff!
+  // Misse säger Mjau!
+}
+```
+
+**2b.5**
+
+Klassen `Animal` är samma som i 2b.4.
+
+```dart
+class Bird extends Animal {
+  final bool canFly;
+
+  Bird(super.name, super.age, {this.canFly = true});
+}
+
+void main() {
+  final pingu = Bird('Pingu', 2, canFly: false);
+
+  if (pingu.canFly) {
+    print('${pingu.name} kan flyga');
+  } else {
+    print('${pingu.name} kan inte flyga'); // Pingu kan inte flyga
+  }
+}
+```
+
+**2b.6**
+
+| Kod | Positionellt | Namngivet | Namngiven konstruktor? |
+|-----|--------------|-----------|------------------------|
+| `Text('Hej Kvittra!', maxLines: 1)` | `'Hej Kvittra!'` | `maxLines` | Nej |
+| `Container(color: ..., child: ...)` | – | `color`, `child` | Nej |
+| `ListView.builder(itemCount: ..., itemBuilder: ...)` | – | `itemCount`, `itemBuilder` | Ja, `.builder` |
+| `EdgeInsets.all(16)` | `16` | – | Ja, `.all` |
+| `Icon(Icons.favorite, color: Colors.red)` | `Icons.favorite` | `color` | Nej |
+
+Inuti `Container` skapas också en `Text('Hej')`, där `'Hej'` är positionellt.
+
 ## Kapitel 3 – Widgets och layout
 
 **3.1** Färgerna på bland annat avatarerna, korten och knapparna ändras.

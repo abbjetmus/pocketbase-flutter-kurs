@@ -259,6 +259,9 @@ void main() {
 kraschar programmet, så det är viktigt att fältnamnen stavas exakt som i
 JSON:en. I kapitel 8 gör vi en liknande konstruktor för data från PocketBase.
 
+💡 Mer om klasser, konstruktorer och arv finns i
+[kapitel 2b](02b-objektorienterad-programmering.md).
+
 ## async och await
 
 Att hämta något från en server tar tid. Under tiden ska appen inte frysa. Därför
@@ -335,4 +338,4 @@ final json = {
 
 Lösningar finns i [losningar.md](losningar.md#kapitel-2--dart-grunder).
 
-Nästa kapitel: [Widgets och layout](03-widgets-och-layout.md)
+Nästa kapitel: [Objektorienterad programmering](02b-objektorienterad-programmering.md)

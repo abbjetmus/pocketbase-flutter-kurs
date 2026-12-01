@@ -23,6 +23,8 @@ dator. Du behöver inte Android Studio, och du ser dina ändringar direkt. Koden
 
 - Installera Flutter, skapa ett projekt och köra det i Chrome
 - Skriva enkel Dart-kod: variabler, listor, funktioner och klasser
+- Förklara skillnaden mellan positionella och namngivna parametrar, namngivna
+  konstruktorer och arv
 - Bygga ett gränssnitt av widgets, till exempel ett kort som visar ett inlägg
 - Förklara hur en `CompositionWidget` fungerar: `setup()` körs en gång, och
   builder-funktionen körs om när något ändras
@@ -42,6 +44,7 @@ dator. Du behöver inte Android Studio, och du ser dina ändringar direkt. Koden
 |---------|------------|
 | [01 – Kom igång](01-kom-igang.md) | Installerar Flutter, skapar projektet `kvittra` och kör det i Chrome |
 | [02 – Dart-grunder](02-dart-grunder.md) | Lär dig språket Dart och skriver klassen `Post` |
+| [02b – Objektorienterad programmering](02b-objektorienterad-programmering.md) | Lär dig konstruktorer och arv, och förstår varför widgets skrivs som de gör |
 | [03 – Widgets och layout](03-widgets-och-layout.md) | Bygger ett `PostCard` med props och ett flöde med inlägg |
 
 ### Del 2 – State
