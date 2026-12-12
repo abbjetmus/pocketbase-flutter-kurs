@@ -898,7 +898,7 @@ kommentaren i Dashboard kommer `update`, och tar du bort den kommer `delete`.
 
 ## Kapitel 10 – Ladda om och realtid
 
-**10.1** Ja. När du drar listan nedåt anropas `refresh`, och listan hämtas igen
+**10.1** Ja. När du drar listan nedåt anropas `load`, och listan hämtas igen
 från PocketBase.
 
 **10.2** Du ser Annas två inlägg från modul 01, "Höstpromenad" och
@@ -1025,7 +1025,7 @@ appBar: AppBar(title: const Text('Mitt Kvittra')),
 **11.2** I builder-funktionen i `PostDetailScreen`:
 
 ```dart
-appBar: AppBar(title: Text(status.value.dataOrNull?.title ?? 'Inlägg')),
+appBar: AppBar(title: Text(post.value?.title ?? 'Inlägg')),
 ```
 
 **11.3** I `PostDetailScreen`. Lägg till

@@ -263,57 +263,81 @@ class FeedScreen extends CompositionWidget {
 
   @override
   Widget Function(BuildContext) setup() {
-    final (status, refresh) = useAsyncData<List<Post>, void>((_) => fetchPosts());
+    final posts = ref(<Post>[]);
+    final loading = ref(true);
+    final error = ref<String?>(null);
+
+    Future<void> load() async {
+      loading.value = true;
+      error.value = null;
+      try {
+        posts.value = await fetchPosts();
+      } catch (e) {
+        error.value = '$e'; // gör om felet till text
+      }
+      loading.value = false;
+    }
+
+    onMounted(load); // kör load när skärmen visas
 
     Future<void> newPost(BuildContext context) async {
       // Öppna formuläret och vänta tills det stängs
       final created = await context.push<bool>('/posts/new');
-      if (created == true) refresh(); // hämta igen så att inlägget syns
+      if (created == true) load(); // hämta igen så att inlägget syns
     }
 
-    return (context) => Scaffold(
-          appBar: AppBar(title: const Text('Kvittra')),
-          floatingActionButton: FloatingActionButton(
-            onPressed: () => newPost(context),
-            child: const Icon(Icons.add),
+    return (context) {
+      final message = error.value;
+      Widget body;
+
+      if (loading.value) {
+        body = const Center(child: CircularProgressIndicator());
+      } else if (message != null) {
+        body = Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(message),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: load, child: const Text('Försök igen')),
+            ],
           ),
-          body: switch (status.value) {
-            AsyncIdle() || AsyncLoading() =>
-              const Center(child: CircularProgressIndicator()),
-            AsyncError(:final errorValue) => Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('$errorValue'),
-                    const SizedBox(height: 12),
-                    FilledButton(onPressed: refresh, child: const Text('Försök igen')),
-                  ],
-                ),
-              ),
-            AsyncData(:final value) => RefreshIndicator(
-                onRefresh: () async => refresh(),
-                child: ListView.builder(
-                  padding: const EdgeInsets.all(8),
-                  itemCount: value.length,
-                  itemBuilder: (context, index) {
-                    final post = value[index];
-                    return PostCard(
-                      key: ValueKey(post.id),
-                      post: post,
-                      onTap: () => context.push('/posts/${post.id}'),
-                    );
-                  },
-                ),
-              ),
-          },
         );
+      } else {
+        body = RefreshIndicator(
+          onRefresh: load,
+          child: ListView.builder(
+            padding: const EdgeInsets.all(8),
+            itemCount: posts.value.length,
+            itemBuilder: (context, index) {
+              final post = posts.value[index];
+              return PostCard(
+                key: ValueKey(post.id),
+                post: post,
+                onTap: () => context.push('/posts/${post.id}'),
+              );
+            },
+          ),
+        );
+      }
+
+      return Scaffold(
+        appBar: AppBar(title: const Text('Kvittra')),
+        floatingActionButton: FloatingActionButton(
+          onPressed: () => newPost(context),
+          child: const Icon(Icons.add),
+        ),
+        body: body,
+      );
+    };
   }
 }
 ```
 
 - `context.push<bool>('/posts/new')` väntar tills formuläret stängs. Får vi
   `true` tillbaka har ett inlägg sparats, och då hämtar vi flödet igen.
-- `RefreshIndicator` anropar `refresh` när man drar listan nedåt.
+- `RefreshIndicator` anropar `load` när man drar listan nedåt. Det är samma
+  funktion som `onMounted` kör när skärmen visas.
 
 ## Steg 4 – Inlägget och kommentarerna
 
@@ -451,28 +475,48 @@ class PostDetailScreen extends CompositionWidget {
   @override
   Widget Function(BuildContext) setup() {
     final props = widget();
-    final (status, refresh) =
-        useAsyncData<Post, void>((_) => fetchPost(props.value.postId));
+    final post = ref<Post?>(null); // null tills inlägget kommer
+    final error = ref<String?>(null);
 
-    return (context) => Scaffold(
-          appBar: AppBar(title: const Text('Inlägg')),
-          body: switch (status.value) {
-            AsyncIdle() || AsyncLoading() =>
-              const Center(child: CircularProgressIndicator()),
-            AsyncError(:final errorValue) => Center(
-                child: TextButton(
-                  onPressed: refresh,
-                  child: Text('$errorValue. Försök igen'),
-                ),
-              ),
-            AsyncData(:final value) => Column(
-                children: [
-                  PostCard(post: value),
-                  Expanded(child: CommentSection(postId: value.id)),
-                ],
-              ),
-          },
+    Future<void> load() async {
+      error.value = null;
+      try {
+        post.value = await fetchPost(props.value.postId);
+      } catch (e) {
+        error.value = '$e';
+      }
+    }
+
+    onMounted(load);
+
+    return (context) {
+      final p = post.value;
+      final message = error.value;
+      Widget body;
+
+      if (message != null) {
+        body = Center(
+          child: TextButton(
+            onPressed: load,
+            child: Text('$message. Försök igen'),
+          ),
         );
+      } else if (p == null) {
+        body = const Center(child: CircularProgressIndicator());
+      } else {
+        body = Column(
+          children: [
+            PostCard(post: p),
+            Expanded(child: CommentSection(postId: p.id)),
+          ],
+        );
+      }
+
+      return Scaffold(
+        appBar: AppBar(title: const Text('Inlägg')),
+        body: body,
+      );
+    };
   }
 }
 ```
@@ -995,50 +1039,73 @@ class FeedScreen extends CompositionWidget {
 
   @override
   Widget Function(BuildContext) setup() {
-    final (status, refresh) = useAsyncData<List<Post>, void>((_) => fetchPosts());
+    final posts = ref(<Post>[]);
+    final loading = ref(true);
+    final error = ref<String?>(null);
+
+    Future<void> load() async {
+      loading.value = true;
+      error.value = null;
+      try {
+        posts.value = await fetchPosts();
+      } catch (e) {
+        error.value = '$e'; // gör om felet till text
+      }
+      loading.value = false;
+    }
+
+    onMounted(load); // kör load när skärmen visas
 
     Future<void> newPost(BuildContext context) async {
       // Öppna formuläret och vänta tills det stängs
       final created = await context.push<bool>('/posts/new');
-      if (created == true) refresh(); // hämta igen så att inlägget syns
+      if (created == true) load(); // hämta igen så att inlägget syns
     }
 
-    return (context) => Scaffold(
-          appBar: AppBar(title: const Text('Kvittra')),
-          floatingActionButton: FloatingActionButton(
-            onPressed: () => newPost(context),
-            child: const Icon(Icons.add),
+    return (context) {
+      final message = error.value;
+      Widget body;
+
+      if (loading.value) {
+        body = const Center(child: CircularProgressIndicator());
+      } else if (message != null) {
+        body = Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(message),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: load, child: const Text('Försök igen')),
+            ],
           ),
-          body: switch (status.value) {
-            AsyncIdle() || AsyncLoading() =>
-              const Center(child: CircularProgressIndicator()),
-            AsyncError(:final errorValue) => Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('$errorValue'),
-                    const SizedBox(height: 12),
-                    FilledButton(onPressed: refresh, child: const Text('Försök igen')),
-                  ],
-                ),
-              ),
-            AsyncData(:final value) => RefreshIndicator(
-                onRefresh: () async => refresh(),
-                child: ListView.builder(
-                  padding: const EdgeInsets.all(8),
-                  itemCount: value.length,
-                  itemBuilder: (context, index) {
-                    final post = value[index];
-                    return PostCard(
-                      key: ValueKey(post.id),
-                      post: post,
-                      onTap: () => context.push('/posts/${post.id}'),
-                    );
-                  },
-                ),
-              ),
-          },
         );
+      } else {
+        body = RefreshIndicator(
+          onRefresh: load,
+          child: ListView.builder(
+            padding: const EdgeInsets.all(8),
+            itemCount: posts.value.length,
+            itemBuilder: (context, index) {
+              final post = posts.value[index];
+              return PostCard(
+                key: ValueKey(post.id),
+                post: post,
+                onTap: () => context.push('/posts/${post.id}'),
+              );
+            },
+          ),
+        );
+      }
+
+      return Scaffold(
+        appBar: AppBar(title: const Text('Kvittra')),
+        floatingActionButton: FloatingActionButton(
+          onPressed: () => newPost(context),
+          child: const Icon(Icons.add),
+        ),
+        body: body,
+      );
+    };
   }
 }
 ```
@@ -1063,28 +1130,48 @@ class PostDetailScreen extends CompositionWidget {
   @override
   Widget Function(BuildContext) setup() {
     final props = widget();
-    final (status, refresh) =
-        useAsyncData<Post, void>((_) => fetchPost(props.value.postId));
+    final post = ref<Post?>(null); // null tills inlägget kommer
+    final error = ref<String?>(null);
 
-    return (context) => Scaffold(
-          appBar: AppBar(title: const Text('Inlägg')),
-          body: switch (status.value) {
-            AsyncIdle() || AsyncLoading() =>
-              const Center(child: CircularProgressIndicator()),
-            AsyncError(:final errorValue) => Center(
-                child: TextButton(
-                  onPressed: refresh,
-                  child: Text('$errorValue. Försök igen'),
-                ),
-              ),
-            AsyncData(:final value) => Column(
-                children: [
-                  PostCard(post: value),
-                  Expanded(child: CommentSection(postId: value.id)),
-                ],
-              ),
-          },
+    Future<void> load() async {
+      error.value = null;
+      try {
+        post.value = await fetchPost(props.value.postId);
+      } catch (e) {
+        error.value = '$e';
+      }
+    }
+
+    onMounted(load);
+
+    return (context) {
+      final p = post.value;
+      final message = error.value;
+      Widget body;
+
+      if (message != null) {
+        body = Center(
+          child: TextButton(
+            onPressed: load,
+            child: Text('$message. Försök igen'),
+          ),
         );
+      } else if (p == null) {
+        body = const Center(child: CircularProgressIndicator());
+      } else {
+        body = Column(
+          children: [
+            PostCard(post: p),
+            Expanded(child: CommentSection(postId: p.id)),
+          ],
+        );
+      }
+
+      return Scaffold(
+        appBar: AppBar(title: const Text('Inlägg')),
+        body: body,
+      );
+    };
   }
 }
 ```
@@ -1162,7 +1249,7 @@ class NewPostScreen extends CompositionWidget {
 flödet.
 
 **11.2** Visa inläggets rubrik i `AppBar` på inläggssidan i stället för
-"Inlägg". Ledtråd: `status.value.dataOrNull?.title`.
+"Inlägg". Ledtråd: `post.value?.title`.
 
 **11.3** Lägg till en papperskorg (`Icons.delete_outline`) i `AppBar` på
 inläggssidan. Den ska ta bort inlägget med
@@ -1170,7 +1257,7 @@ inläggssidan. Den ska ta bort inlägget med
 `context.pop()`. Dra för att ladda om flödet. Är inlägget borta?
 
 **11.4 Ditt projekt.** Välj **en** sida i ditt eget projekt från modul 01. Bygg
-den med en `CompositionWidget` och `useAsyncData`, så att den visar data från
-din PocketBase.
+den med en `CompositionWidget` som hämtar data i `onMounted`, så att den visar
+data från din PocketBase.
 
 Lösningar finns i [losningar.md](losningar.md#kapitel-11--bygg-kvittra-appen).

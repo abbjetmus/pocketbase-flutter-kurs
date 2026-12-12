@@ -1,12 +1,13 @@
 # 10. Ladda om och realtid
 
 I [kapitel 8](08-hamta-data-fran-pocketbase.md) visade du data från PocketBase
-med `useAsyncData` och en `switch` på `AsyncValue`. Nu bygger vi vidare på det:
-hämta igen, dra för att ladda om och lyssna på ändringar i realtid.
+med `onMounted`, funktionen `load` och tre `ref`: `posts`, `loading` och
+`error`. Nu bygger vi vidare på det: hämta igen, dra för att ladda om och lyssna
+på ändringar i realtid.
 
 | Du vill … | Använd |
 |-----------|--------|
-| Hämta igen, till exempel när användaren drar för att ladda om | `refresh` från `useAsyncData` |
+| Hämta igen, till exempel när användaren drar för att ladda om | Anropa `load` igen |
 | Lyssna på ändringar i realtid | `subscribe` i `onMounted`, `unsubscribe` i `onUnmounted` |
 | Visa ett gillande direkt, innan servern har svarat | En optimistisk uppdatering |
 
@@ -17,10 +18,10 @@ i `lib/main.dart`, precis som med `PbTestPage` i kapitel 9:
 void main() => runApp(const MaterialApp(home: FeedRefresh()));
 ```
 
-## Hämta igen med refresh
+## Hämta igen med load
 
-`useAsyncData` ger dig två saker: datan och `refresh`. När du anropar `refresh()`
-hämtas allt igen.
+I kapitel 8 låg hämtningen i en egen funktion, `load`. `onMounted(load)` kör den
+när skärmen visas. Vill du hämta allt igen anropar du bara `load()` en gång till.
 
 Här är ett flöde där man kan dra för att ladda om, och välja att bara se Annas
 inlägg:
@@ -39,64 +40,83 @@ class FeedRefresh extends CompositionWidget {
   @override
   Widget Function(BuildContext) setup() {
     final onlyAnna = ref(false);
+    final posts = ref(<RecordModel>[]);
+    final loading = ref(true);
+    final error = ref<String?>(null);
 
-    final (posts, refresh) = useAsyncData<List<RecordModel>, void>(
-      (_) => pb.collection('posts').getFullList(
-            sort: '-created',
-            expand: 'author',
-            filter: onlyAnna.value
-                ? pb.filter('author = {:id}', {'id': annaId})
-                : '',
-          ),
-    );
+    Future<void> load() async {
+      loading.value = true;
+      error.value = null;
+      try {
+        posts.value = await pb.collection('posts').getFullList(
+              sort: '-created',
+              expand: 'author',
+              filter: onlyAnna.value
+                  ? pb.filter('author = {:id}', {'id': annaId})
+                  : '',
+            );
+      } catch (e) {
+        error.value = '$e';
+      }
+      loading.value = false;
+    }
+
+    onMounted(load); // hämta när skärmen visas
 
     void setOnlyAnna(bool value) {
       onlyAnna.value = value;
-      refresh(); // hämta igen med det nya filtret
+      load(); // hämta igen med det nya filtret
     }
 
-    return (context) => Scaffold(
-          appBar: AppBar(title: Text('Flöde (${posts.value.dataOrNull?.length ?? 0})')),
-          body: Column(
+    return (context) {
+      final message = error.value;
+      Widget body;
+
+      if (loading.value) {
+        body = const Center(child: CircularProgressIndicator());
+      } else if (message != null) {
+        body = Center(
+          child: TextButton(
+            onPressed: load,
+            child: Text('Fel: $message. Försök igen'),
+          ),
+        );
+      } else {
+        body = RefreshIndicator(
+          onRefresh: load,
+          child: ListView(
             children: [
-              SwitchListTile(
-                title: const Text('Bara Annas inlägg'),
-                value: onlyAnna.value,
-                onChanged: setOnlyAnna,
-              ),
-              Expanded(
-                child: switch (posts.value) {
-                  AsyncIdle() || AsyncLoading() =>
-                    const Center(child: CircularProgressIndicator()),
-                  AsyncError(:final errorValue) => Center(
-                      child: TextButton(
-                        onPressed: refresh,
-                        child: Text('Fel: $errorValue. Försök igen'),
-                      ),
-                    ),
-                  AsyncData(:final value) => RefreshIndicator(
-                      onRefresh: () async => refresh(),
-                      child: ListView(
-                        children: [
-                          for (final r in value)
-                            ListTile(title: Text(r.getStringValue('title'))),
-                        ],
-                      ),
-                    ),
-                },
-              ),
+              for (final r in posts.value)
+                ListTile(title: Text(r.getStringValue('title'))),
             ],
           ),
         );
+      }
+
+      return Scaffold(
+        appBar: AppBar(title: Text('Flöde (${posts.value.length})')),
+        body: Column(
+          children: [
+            SwitchListTile(
+              title: const Text('Bara Annas inlägg'),
+              value: onlyAnna.value,
+              onChanged: loading.value ? null : setOnlyAnna, // null = grå medan det laddar
+            ),
+            Expanded(child: body),
+          ],
+        ),
+      );
+    };
   }
 }
 ```
 
 - `RefreshIndicator` visar en snurra när man drar listan nedåt, och anropar
-  `onRefresh`.
-- `setOnlyAnna` ändrar filtret och anropar `refresh()`. Då hämtas listan igen
+  `onRefresh`. Vi skickar in `load`, så att listan hämtas igen.
+- `setOnlyAnna` ändrar filtret och anropar `load()`. Då hämtas listan igen
   med det nya filtret.
-- `posts.value.dataOrNull` är listan, eller `null` om den inte har kommit än.
+- Medan listan laddar är `onChanged` `null`. Då går det inte att trycka på
+  switchen, precis som med skicka-knappen i kapitel 5.
 
 ## Ett inlägg via id
 
@@ -104,10 +124,13 @@ På en sida för ett inlägg kommer id:t som en prop:
 
 ```dart
 final props = widget();
+final post = ref<RecordModel?>(null); // null tills inlägget kommer
 
-final (post, refresh) = useAsyncData<RecordModel, void>(
-  (_) => pb.collection('posts').getOne(props.value.postId, expand: 'author'),
-);
+onMounted(() async {
+  post.value = await pb
+      .collection('posts')
+      .getOne(props.value.postId, expand: 'author');
+});
 ```
 
 Hela sidan bygger du i kapitel 11.
@@ -240,7 +263,7 @@ Future<void> toggleLike() async {
 
 | Misstag | Vad händer | Gör så här |
 |---------|------------|------------|
-| `setup()` är `async` | Kompilerar inte | `useAsyncData`, eller `async` i `onMounted` |
+| `setup()` är `async` | Kompilerar inte | Hämta data i `onMounted`, som får vara `async` |
 | `comments.value.add(x)` i realtid | Skärmen uppdateras inte | `comments.value = [...comments.value, x]` |
 | Glömt `unsubscribe` | Appen lyssnar fast sidan är stängd | `onUnmounted` + `disposed` |
 | Optimistisk uppdatering utan `catch` | Hjärtat visar fel om servern säger nej | Spara det gamla värdet och ändra tillbaka |
